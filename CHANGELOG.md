@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Panel has its own JioMart look: Jio blue header, yellow Scan button, flat cards, pill buttons. Light and dark themes both updated; features unchanged.
+
 ## v2.1.0 — 2026-11-08
 - Fixed (2026-11-09): GitHub Actions workflow created (`.github/workflows/telegram-bot.yml`, none existed) — hourly scans 08:45–23:45 IST, `BOT_ENABLED` gate, `bot-v2/jiomart_bot.db` cached between runs so dedupe and the 7-day cooldown survive, `workflow_dispatch` dry run. Secrets are `${{ secrets.* }}` only; vars `JIOMART_PINCODE` (default 560045), `JIOMART_PINCODES`, `MIN_DISCOUNT` (50), `DEAL_LIMIT` (20).
 - Fixed (2026-11-09): `bot.py --once` now exits non-zero when the scan fetched nothing at all or a Telegram send failed (previously both were caught, logged, and exited 0, so a broken run looked green). A quiet run (fetched, nothing alertable) still exits 0; `--daemon` behaviour unchanged. Also, an empty `JIOMART_PINCODE`/`MIN_DISCOUNT`/`DEAL_LIMIT` now falls back to the default instead of scanning pincode `""` or crashing.

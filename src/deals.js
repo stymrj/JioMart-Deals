@@ -404,7 +404,7 @@
   const CSS = `
 :host{all:initial}
 *{box-sizing:border-box;margin:0}
-.app{--bg:#f4f5f8;--sf:#fff;--sf2:#eef0f4;--tx:#101218;--mt:#5f6573;--bd:#e2e5eb;--pr:#0078ad;--pr2:#00628d;--ac:#ffd43b;--on:#111;--hd:#0078ad;--ok:#0b8a3d;--hot:#e0331f;
+.app{--bg:#f4f5f8;--sf:#fff;--sf2:#eef0f4;--tx:#101218;--mt:#5f6573;--bd:#e2e5eb;--pr:#0078ad;--pr2:#00628d;--ac:#0078ad;--on:#111;--hd:#0078ad;--ok:#0b8a3d;--hot:#e0331f;
  position:absolute;inset:0;background:var(--bg);color:var(--tx);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
 .app.dark{--bg:#0d0f14;--sf:#161920;--sf2:#1e222b;--tx:#eef0f4;--mt:#9097a6;--bd:#2a2f3a;--pr:#38b6ff;--pr2:#38b6ff;--ok:#34c26b;--hot:#ff5a45}
 button,input,select{font:inherit;color:inherit}
@@ -603,6 +603,11 @@ kbd{border:1px solid var(--bd);border-radius:5px;padding:0 5px;font-size:11px;fo
  .picker{top:auto;bottom:0;left:0;transform:none;width:100%;max-height:88%;border-radius:20px 20px 0 0}
  .toast{bottom:calc(16px + env(safe-area-inset-bottom))}
 }
+/* store skin */
+.app{--bg:#f5f7fa;--sf:#fff;--sf2:#eef4f8;--tx:#141414;--mt:#5c6370;--bd:#e0e6ec;--pr:#0078ad;--pr2:#00628d;--ac:#0078ad;--on:#fff;--ok:#0b8a3d;--hot:#e0331f;--sel:#e5f2f8;--hbg:#0078ad;--htx:#fff;--hmt:#d3ebf6;--hib:rgba(255,255,255,.16);--mk:#ffd43b;--mkt:#003b5c;--hsb:#ffd43b;--hsbt:#141414}
+.app.dark{--bg:#0d1418;--sf:#142027;--sf2:#1c2b34;--tx:#eaf2f6;--mt:#a3b4be;--bd:#2b3d48;--pr:#4fb3e0;--pr2:#86cdee;--ac:#0a8fcc;--on:#fff;--ok:#4ade80;--hot:#ff8a80;--sel:#163443;--hbg:#00517a}
+header{background:var(--hbg);color:var(--htx);border-bottom:0;box-shadow:0 2px 8px rgba(0,0,0,.14)}header .logo small,header .flag{color:var(--hmt)}header .flag{background:var(--hib)}header .logo .mk{background:var(--mk);color:var(--mkt)}header .ib,header .hb{background:var(--hib);color:var(--htx);border-color:transparent}header .ib:hover,header .hb:hover{background:var(--hib);filter:brightness(1.15)}header .search input{background:#fff;color:#111;border-color:transparent}header .search input:focus{background:#fff;border-color:var(--hsb)}header .sb{background:var(--hsb);color:var(--hsbt)}header .dot{box-shadow:none}
+.card{border-radius:12px;box-shadow:none}.card:hover{transform:none;box-shadow:none;border-color:var(--pr)}.btn,.sb{border-radius:24px}
 `;
   root.innerHTML = '<style>' + CSS + '</style><div class="app" id="app"></div>';
   const app = root.getElementById('app');
