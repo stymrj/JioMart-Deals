@@ -278,11 +278,12 @@
   }
   // Scan details: one row per category for the last scan.
   const scanLog = [];
+  let scanRows = new Map();
   let scanInfo = null;
   async function loggedFetch(job, page, ...rest) {
     const name = String(job && job.name || 'Category');
-    let row = scanLog.find(r => r.name === name);
-    if (!row) scanLog.push(row = { name, pages: 0, items: 0, error: '' });
+    let row = scanRows.get(job);
+    if (!row) { scanLog.push(row = { name, pages: 0, items: 0, error: '' }); scanRows.set(job, row); }
     try {
       const items = await P.fetchPage(job, page, ...rest);
       row.pages = Math.max(row.pages, page); row.items += (items && items.length) || 0;
@@ -313,7 +314,7 @@
     if (typeof captureUI === 'function') { autoScroll(); return; }
     const plan = scanPlan(), jobs = P.jobs(plan.st);
     if (!jobs.length) { toast('Pick at least one category'); return; }
-    scanLog.length = 0; scanInfo = { mode: plan.mode, depth: plan.depth, jobs: jobs.length, started: new Date().toISOString() };
+    scanLog.length = 0; scanRows = new Map(); scanInfo = { mode: plan.mode, depth: plan.depth, jobs: jobs.length, started: new Date().toISOString() };
     S.scanning = true; S.ctl = { stop: false }; S.done = 0; S.errors = 0; S.total = jobs.length; S.startedAt = Date.now();
     resetDiag(); S.pagesDone = 0; S.pagesTotal = jobs.length * plan.depth; S.diagText = null;
     S.products.clear(); S.shown = 60; render();
