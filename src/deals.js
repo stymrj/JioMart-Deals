@@ -209,7 +209,7 @@
         diag.status = r.status;
         if (r.status === 429) { diag.rateLimited = true; throw new Error('HTTP 429'); }
         if (r.status >= 500) { diag.serverErr = true; throw new Error('HTTP ' + r.status); }
-        if (!r.ok) return Object.assign([], { more: false });
+        if (!r.ok) return Object.assign([], { more: false, error: 'HTTP ' + r.status });
         const ct = (r.headers.get('content-type') || '');
         if (ct.indexOf('json') < 0) { diag.loginPage = true; fetchNote = 'JioMart returned a page instead of data — sign in again on jiomart.com, then scan.'; return Object.assign([], { more: false }); }
         const j = await r.json();
@@ -288,6 +288,8 @@
       const items = await P.fetchPage(job, page, ...rest);
       row.pages = Math.max(row.pages, page); row.items += (items && items.length) || 0;
       if (items && items.error) row.error = String(items.error);
+      else if (items && items.diag === 'auth') row.error = 'Blocked or signed out (HTTP 401/403)';
+      else if (items && items.diag === 'rate') row.error = 'Rate limited (HTTP 429)';
       return items;
     } catch (e) { row.error = String((e && e.message) || e); throw e; }
   }
