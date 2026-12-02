@@ -50,5 +50,5 @@ fs.writeFileSync(path.join(__dirname, 'dist/jiomart-deals.user.js'), header + co
 const attr = s => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 const tpl = fs.readFileSync(path.join(__dirname, 'src/index.tpl.html'), 'utf8');
 // Function replacements: a string would treat `$&` / `$'` inside the code as patterns.
-fs.writeFileSync(path.join(__dirname, 'index.html'), tpl.replace('__BOOKMARKLET__', () => attr(bookmarklet)).replace('__LOADER__', () => attr(loader)));
+fs.writeFileSync(path.join(__dirname, 'index.html'), tpl.replace('__BOOKMARKLET__', () => attr(bookmarklet)).replace(/__LOADER__/g, () => attr(loader)));
 console.log('bookmarklet:', (bookmarklet.length / 1024).toFixed(1), 'KB · mobile loader:', loader.length, 'chars');
