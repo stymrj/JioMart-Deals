@@ -492,6 +492,7 @@ header{display:flex;align-items:center;gap:10px;padding:0 18px;height:68px;flex:
 .search input{width:100%;height:42px;border:0;border-radius:12px;padding:0 44px 0 40px;background:#fff;color:#111;outline:0;font-size:14px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
 .search input:focus{box-shadow:0 0 0 3px rgba(255,255,255,.35)}
 .search input::placeholder{color:#8a8f9b}
+.fld::placeholder{color:inherit;opacity:.75}
 .search kbd{position:absolute;right:10px;color:#7a808c;background:#f1f2f5;border:1px solid #e2e5eb}
 .sp{flex:1}
 .ib,.hb,.sb{height:42px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:700;font-size:13.5px;white-space:nowrap;position:relative;transition:background .15s}
