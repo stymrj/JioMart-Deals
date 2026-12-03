@@ -4,7 +4,29 @@
  */
 (function () {
   'use strict';
-  if (window.__JMQ__) { window.__JMQ__.toggle(); return; }
+  const BUILD = { version: '2.3.0' };
+  const RELEASE_URL = 'https://satyamraj.in/JioMart-Deals/';
+  function isNewerVersion(candidate, current) {
+    const valid = /^\d+\.\d+\.\d+$/;
+    if (typeof candidate !== 'string' || typeof current !== 'string' || !valid.test(candidate) || !valid.test(current)) return false;
+    const incoming = candidate.split('.').map(Number), running = current.split('.').map(Number);
+    for (let i = 0; i < 3; i++) if (incoming[i] !== running[i]) return incoming[i] > running[i];
+    return false;
+  }
+  const previous = window.__JMQ__;
+  if (previous) {
+    const running = previous.build && previous.build.version;
+    if (running === BUILD.version || isNewerVersion(running, BUILD.version)) { previous.toggle(); return; }
+    // Older panel in this tab: replace it with this release.
+    if (previous.destroy) previous.destroy();
+    else {
+      previous.hide();
+      document.getElementById('fkm-host')?.remove();
+      for (const el of [...document.body.children]) if (el.shadowRoot?.querySelector('button.f[title^="Open "]')) { el.remove(); break; }
+      delete window.__JMQ__;
+    }
+  }
+  let retired = false;
   // The page's own window (a userscript sandbox wraps `window`).
   const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
 
@@ -187,7 +209,7 @@
         diag.status = r.status;
         if (r.status === 429) { diag.rateLimited = true; throw new Error('HTTP 429'); }
         if (r.status >= 500) { diag.serverErr = true; throw new Error('HTTP ' + r.status); }
-        if (!r.ok) return Object.assign([], { more: false });
+        if (!r.ok) return Object.assign([], { more: false, error: 'HTTP ' + r.status });
         const ct = (r.headers.get('content-type') || '');
         if (ct.indexOf('json') < 0) { diag.loginPage = true; fetchNote = 'JioMart returned a page instead of data — sign in again on jiomart.com, then scan.'; return Object.assign([], { more: false }); }
         const j = await r.json();
@@ -230,7 +252,8 @@
   }, P.defaults);
   let store;
   try { store = Object.assign({}, defaults, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { store = Object.assign({}, defaults); }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* quota/private mode */ } };
+  // A panel that has been replaced must not write its stale copy over the new panel's settings.
+  const save = () => { if (retired) return; try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* quota/private mode */ } };
   store.groups = (store.groups || []).filter(id => GROUPS.some(g => g.id === id));
   if (!store.groups.length) store.groups = defaults.groups.slice();
   delete store.auto; // every scan is started by hand
@@ -243,21 +266,66 @@
     pagesDone: 0, pagesTotal: 0, diagText: null, selftest: null };
 
   // ───────────────────────── Scanner ─────────────────────────
+  // Scan modes. Top discounts sweeps every category a couple of pages deep; Deep scan checks only the
+  // picked categories at the chosen depth. Both run through this store's own jobs and fetchPage.
+  const TOP_PAGES = 2;
+  const allGroups = () => GROUPS.map(g => g.id);
+  if (store.scanMode !== 'top' && store.scanMode !== 'deep') store.scanMode = store.lastScan ? 'deep' : 'top'; // people who already scan keep their categories and depth
+  S.kw = '';
+  function scanPlan() {
+    const top = store.scanMode === 'top';
+    return { mode: store.scanMode, depth: top ? TOP_PAGES : store.depth, st: top ? Object.assign({}, store, { groups: allGroups() }) : store };
+  }
+  // Scan details: one row per category for the last scan.
+  const scanLog = [];
+  let scanRows = new Map();
+  let scanInfo = null;
+  async function loggedFetch(job, page, ...rest) {
+    const name = String(job && job.name || 'Category');
+    let row = scanRows.get(job);
+    if (!row) { scanLog.push(row = { name, pages: 0, items: 0, error: '' }); scanRows.set(job, row); }
+    try {
+      const items = await P.fetchPage(job, page, ...rest);
+      row.pages = Math.max(row.pages, page); row.items += (items && items.length) || 0;
+      if (items && items.error) row.error = String(items.error);
+      else if (items && items.diag === 'auth') row.error = 'Blocked or signed out (HTTP 401/403)';
+      else if (items && items.diag === 'rate') row.error = 'Rate limited (HTTP 429)';
+      return items;
+    } catch (e) { row.error = String((e && e.message) || e); throw e; }
+  }
+  function scanDetailsUI() {
+    if (!scanInfo) return '';
+    const bad = scanLog.filter(r => r.error).length;
+    return `<div><h4>${ic('info', 15)}Scan details</h4>
+  <p class="note">${scanInfo.mode === 'top' ? 'Top discounts' : 'Deep scan'} · up to ${scanInfo.depth} page${scanInfo.depth === 1 ? '' : 's'} each · ${scanLog.length} of ${scanInfo.jobs} categories checked${bad ? ' · ' + bad + ' with problems' : ''}</p>
+  <details class="scan-log"><summary>Pages and products per category</summary>${scanLog.map(r => `<div class="${r.error ? 'bad' : ''}"><span>${esc(r.name)}</span><b>${r.pages} pg · ${r.items}</b>${r.error ? `<small>${esc(r.error)}</small>` : ''}</div>`).join('') || '<p class="note">Nothing fetched yet.</p>'}</details></div>`;
+  }
+  function debugReport() {
+    return JSON.stringify({
+      tool: 'JioMart Deals', version: BUILD.version, page: location.origin + location.pathname, userAgent: navigator.userAgent,
+      userscript: typeof GM_xmlhttpRequest === 'function', offsite: OFFSITE, time: new Date().toISOString(),
+      scan: scanInfo ? Object.assign({ scanning: S.scanning, done: S.done, total: S.total, errors: S.errors }, scanInfo) : null,
+      categories: scanLog,
+      settings: { scanMode: store.scanMode, groups: store.groups, depth: store.depth, minDisc: store.minDisc, maxPrice: store.maxPrice, sort: store.sort, stockOnly: !!store.stockOnly },
+      results: { products: S.products.size, shown: S.products.size ? filtered().length : 0, search: S.q, tab: S.tab }
+    }, null, 2);
+  }
   async function scan() {
     if (S.scanning) return;
     if (OFFSITE) { toast('Open ' + PLATFORM + ' to fetch live deals.'); return; }
     if (typeof captureUI === 'function') { autoScroll(); return; }
-    const jobs = P.jobs(store);
+    const plan = scanPlan(), jobs = P.jobs(plan.st);
     if (!jobs.length) { toast('Pick at least one category'); return; }
+    scanLog.length = 0; scanRows = new Map(); scanInfo = { mode: plan.mode, depth: plan.depth, jobs: jobs.length, started: new Date().toISOString() };
     S.scanning = true; S.ctl = { stop: false }; S.done = 0; S.errors = 0; S.total = jobs.length; S.startedAt = Date.now();
-    resetDiag(); S.pagesDone = 0; S.pagesTotal = jobs.length * store.depth; S.diagText = null;
+    resetDiag(); S.pagesDone = 0; S.pagesTotal = jobs.length * plan.depth; S.diagText = null;
     S.products.clear(); S.shown = 60; render();
     const ctl = S.ctl, queue = jobs.slice();
     const runJob = async job => {
       try {
-        for (let page = 1; page <= store.depth && !ctl.stop; page++) {
+        for (let page = 1; page <= plan.depth && !ctl.stop; page++) {
           let items;
-          try { items = await P.fetchPage(job, page, ctl); }
+          try { items = await loggedFetch(job, page, ctl); }
           finally { S.pagesDone++; scheduleRender(); }
           const fresh = ingest(items);
           scheduleRender();
@@ -415,6 +483,10 @@ header{display:flex;align-items:center;gap:10px;padding:0 18px;height:68px;flex:
 .logo .mk{width:38px;height:38px;border-radius:11px;background:var(--ac);color:var(--on);display:grid;place-items:center;flex:none}
 .logo b{display:block;font-weight:800;font-size:16px;letter-spacing:-.3px;line-height:1.15}
 .logo small{display:flex;align-items:center;gap:6px;font-weight:600;font-size:12px;line-height:1.3;margin-top:2px}
+.build-badge{display:inline-block;margin-left:7px;vertical-align:middle;background:var(--hib,var(--sf2));color:inherit;border-radius:99px;padding:2px 7px;font-size:10px;font-weight:700;line-height:1.3;white-space:nowrap}
+.update-banner{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:6px 14px;background:var(--sf);color:var(--tx);border-bottom:1px solid var(--bd);font-size:12px;font-weight:650}.update-banner .btn{width:auto;height:30px;padding:0 12px;font-size:12px}
+.seg.modes{display:flex}.seg.modes button{flex:1;justify-content:center;height:36px}
+.scan-log summary{cursor:pointer;font-size:12px;font-weight:700;color:var(--mt);margin-top:8px}.scan-log div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px;padding:6px 0;border-bottom:1px solid var(--bd);font-size:12px}.scan-log div span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}.scan-log div b{white-space:nowrap}.scan-log div small{flex-basis:100%;color:var(--hot)}.scan-log div.bad span{color:var(--hot)}
 .plat{font-style:normal;background:#ffd43b;color:#111;font-weight:800;border-radius:6px;padding:1px 7px;font-size:11.5px;letter-spacing:.01em;white-space:nowrap}
 .flag{font-size:10.5px;font-weight:800;background:rgba(255,255,255,.2);border-radius:5px;padding:0 6px;letter-spacing:.03em;text-transform:uppercase}
 .search{flex:1;max-width:540px;min-width:140px;position:relative;display:flex;align-items:center}
@@ -422,6 +494,7 @@ header{display:flex;align-items:center;gap:10px;padding:0 18px;height:68px;flex:
 .search input{width:100%;height:42px;border:0;border-radius:12px;padding:0 44px 0 40px;background:#fff;color:#111;outline:0;font-size:14px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
 .search input:focus{box-shadow:0 0 0 3px rgba(255,255,255,.35)}
 .search input::placeholder{color:#8a8f9b}
+.fld::placeholder{color:inherit;opacity:.75}
 .search kbd{position:absolute;right:10px;color:#7a808c;background:#f1f2f5;border:1px solid #e2e5eb}
 .sp{flex:1}
 .ib,.hb,.sb{height:42px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:700;font-size:13.5px;white-space:nowrap;position:relative;transition:background .15s}
@@ -624,10 +697,18 @@ header .search input::placeholder{color:#5f6368;opacity:1}
   }
   // Asked before every scan: which categories, and how deep.
   function pickerUI() {
-    const n = store.groups.length;
+    const top = store.scanMode === 'top', n = top ? GROUPS.length : store.groups.length;
+    const modes = `<div class="seg modes" role="group" aria-label="Scan mode"><button class="${top ? 'on' : ''}" aria-pressed="${top}" data-act="mode" data-v="top">Top discounts</button><button class="${top ? '' : 'on'}" aria-pressed="${!top}" data-act="mode" data-v="deep">Deep scan</button></div>`;
+    if (top) return `<div class="scrim" data-act="pclose" style="z-index:6"></div><div class="picker" role="dialog" aria-label="Choose what to scan">
+ <div class="ph"><div><b>What should Hunter scan?</b><small>${esc(PLATFORM)} · quick sweep of every category</small></div><button class="ib soft" data-act="pclose" title="Close">${ic('x')}</button></div>
+ <div class="pb">${modes}
+  <p class="note" style="margin-top:12px">Checks all ${GROUPS.length} categories, ${TOP_PAGES} pages each, and ranks the biggest discounts first.</p>
+  <label class="row" style="margin-top:16px"><span>Only show products matching</span></label><input class="fld" data-in="kw" placeholder="Optional, e.g. a brand or product" value="${esc(S.kw)}" maxlength="60">
+  <p class="note" style="margin-top:4px">The keyword filters the results. Clear the search box to see everything.</p></div>
+ <div class="pf"><button class="btn ghost" data-act="pclose">Cancel</button><button class="btn" data-act="pstart">${ic('scan')}Scan top discounts</button></div></div>`;
     return `<div class="scrim" data-act="pclose" style="z-index:6"></div><div class="picker" role="dialog" aria-label="Choose what to scan">
  <div class="ph"><div><b>What should Hunter scan?</b><small>${esc(PLATFORM)} · pick one or more categories</small></div><button class="ib soft" data-act="pclose" title="Close">${ic('x')}</button></div>
- <div class="pb"><div class="chips">${GROUPS.map(groupChip).join('')}</div>
+ <div class="pb">${modes}<div class="chips" style="margin-top:12px">${GROUPS.map(groupChip).join('')}</div>
   <div class="row" style="margin-top:12px;justify-content:flex-start;gap:6px"><button class="chip" data-act="all">Select all</button><button class="chip" data-act="none">Clear</button><button class="chip" data-act="deep">Deep scan — all ${GROUPS.length} categories, 5 pages</button></div>
   <label class="row" style="margin-top:20px"><span>Pages per category</span><b>${store.depth}</b></label><input type="range" min="1" max="6" value="${store.depth}" data-in="depth">
   <p class="note" style="margin-top:4px">More pages find more deals but take longer. Deep scan covers every category, 5 pages each, with categories scanned in parallel.</p></div>
@@ -637,7 +718,7 @@ header .search input::placeholder{color:#5f6368;opacity:1}
     if (OFFSITE) { toast('Open ' + PLATFORM + ' to fetch live deals.'); return; }
     if (typeof captureUI === 'function') { autoScroll(); return; }
     if (S.scanning) return;
-    sideOpen = false; S.pick = true; render();
+    sideOpen = false; S.kw = S.q; S.pick = true; render();
   }
   // Telegram setup, opened from the header.
   function tgModal() {
@@ -674,7 +755,8 @@ header .search input::placeholder{color:#5f6368;opacity:1}
   <label class="sw" style="margin-top:16px"><input type="checkbox" data-in="stockOnly" ${store.stockOnly ? 'checked' : ''}> In stock only</label>
   <label class="sw" style="margin-top:10px"><input type="checkbox" data-in="favOnly" ${S.favOnly ? 'checked' : ''}> Saved only</label>
   <label class="sw" style="margin-top:10px"><input type="checkbox" data-in="newOnly" ${S.newOnly ? 'checked' : ''}> New or price dropped</label></div>
- <div><h4>${ic('download', 15)}Export</h4><div class="chips"><button class="chip" data-act="csv">${ic('download', 14)}CSV</button><button class="chip" data-act="copyall">${ic('copy', 14)}Copy top 20</button><button class="chip" data-act="unhide">${ic('eyeoff', 14)}Unhide (${store.hidden.length})</button></div>
+ ${scanDetailsUI()}
+ <div><h4>${ic('download', 15)}Export</h4><div class="chips"><button class="chip" data-act="csv">${ic('download', 14)}CSV</button><button class="chip" data-act="copyall">${ic('copy', 14)}Copy top 20</button><button class="chip" data-act="debug">${ic('copy', 14)}Debug report</button><button class="chip" data-act="unhide">${ic('eyeoff', 14)}Unhide (${store.hidden.length})</button></div>
   <p class="note" style="margin-top:14px"><kbd>/</kbd> search &nbsp;<kbd>S</kbd> scan &nbsp;<kbd>Esc</kbd> close</p></div>
  <div><h4>${ic('info', 15)}Diagnostics</h4><div class="chips"><button class="chip" data-act="selftest">${ic('check', 14)}Self-test</button></div>
   <p class="note" style="margin-top:10px">${S.diagText ? esc(S.diagText.title) + ' — ' + esc(S.diagText.hint) : 'Self-test runs the parser on built-in samples, no network needed. Last scan: ' + (store.lastScan ? new Date(store.lastScan).toLocaleString('en-IN') : 'never') + '.'}</p></div>
@@ -777,13 +859,14 @@ header .search input::placeholder{color:#5f6368;opacity:1}
     const capture = typeof captureUI === 'function' && !OFFSITE;
     app.className = 'app' + (dark ? ' dark' : '');
     app.innerHTML = `<header><button class="ib menu-btn" data-act="side" title="Menu">${ic('menu')}</button>
- <div class="logo"><span class="mk">${ic('arrowdown', 20)}</span><div><b>PriceDrop Hunter</b><small><i class="plat">${esc(PLATFORM)}</i>${OFFSITE ? '<span class="flag">Not on store</span>' : ''}</small></div></div>
+ <div class="logo"><span class="mk">${ic('arrowdown', 20)}</span><div><b>JioMart Deals</b><span class="build-badge">v${BUILD.version}</span><small><i class="plat">${esc(PLATFORM)}</i>${OFFSITE ? '<span class="flag">Not on store</span>' : ''}</small></div></div>
  <label class="search">${ic('search', 17)}<input data-in="q" placeholder="Search products or brands — comma means or (atta, rice)" value="${esc(S.q)}"><kbd>/</kbd></label><span class="sp"></span>
  ${capture ? '' : S.scanning ? `<button class="sb stop" data-act="stop">${ic('stop', 16)}<span class="lb">Stop</span></button>` : `<button class="sb" data-act="scan">${ic('scan', 16)}<span class="lb">Scan</span></button>`}
  <button class="hb tgb" data-act="tgopen" title="Telegram alerts">${ic('send', 16)}<span class="lb">Telegram</span><span class="dot ${store.tg.on && tgReady() ? 'on' : ''}"></span></button>
  <button class="ib" data-act="theme" title="${dark ? 'Light' : 'Dark'} mode">${ic(dark ? 'sun' : 'moon')}</button>
  <button class="hb" data-act="panel" title="Shopping list">${ic('bag')}<span class="lb">List</span>${count ? `<span class="n">${count}</span>` : ''}</button>
  <button class="ib" data-act="close" title="Close (Esc)">${ic('x')}</button>${S.scanning ? `<div class="prog" style="width:${pct}%"></div>` : ''}</header>
+ ${updateVersion ? `<div class="update-banner"><span role="status">Update available v${esc(updateVersion)}</span><button class="btn ghost" data-act="update">Reload</button></div>` : ''}
  <div class="body">${sideOpen ? '<div class="scrim side" data-act="side"></div>' : ''}${sidebar()}${mainView()}</div>${S.panel ? '<div class="scrim" data-act="closepanel"></div>' : ''}${drawer()}${S.pick ? pickerUI() : ''}${S.tgm ? tgModal() : ''}${S.selftest ? selftestUI() : ''}<div class="toast" id="toast"></div>`;
     const m = root.getElementById('main'); if (m) m.scrollTop = keepScroll;
     const a = root.querySelector('aside'); if (a) a.scrollTop = sideScroll;
@@ -895,6 +978,7 @@ header .search input::placeholder{color:#5f6368;opacity:1}
   }
   const tgLine = p => `<b>${p.disc}% off</b> · ${esc(p.title.slice(0, 90))}\n${$inr(p.price)} <s>${$inr(p.mrp)}</s>${p.was ? ' · was ' + $inr(p.was) : ''}${p.url ? `\n<a href="${esc(p.url)}">Open on ${esc(PLATFORM)}</a>` : ''}`;
   async function notify() {
+    if (retired) return; // a replaced panel must not send alerts it cannot record
     if (OFFSITE || !store.tg.on || !tgReady()) return;
     const fav = new Set(store.favs), out = [];
     S.products.forEach(p => {
@@ -924,6 +1008,7 @@ header .search input::placeholder{color:#5f6368;opacity:1}
   const reFilter = debounce(() => { S.shown = 60; render(); }, 150);
   root.addEventListener('input', e => {
     const k = e.target.dataset && e.target.dataset.in; if (!k) return;
+    if (k === 'kw') { S.kw = e.target.value; return; }
     if (k === 'q') { S.q = e.target.value; reFilter(); return; }
     if (P.locInput(k, e.target.value)) return;
     if (k === 'tgToken' || k === 'tgChat') { store.tg[k === 'tgToken' ? 'token' : 'chat'] = e.target.value.trim(); save(); return; }
@@ -932,6 +1017,7 @@ header .search input::placeholder{color:#5f6368;opacity:1}
   });
   root.addEventListener('change', e => {
     const k = e.target.dataset && e.target.dataset.in; if (!k) return;
+    if (k === 'kw') return;
     const v = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
     if (k === 'tgOn' || k === 'tgDrops' || k === 'tgWatch') {
       store.tg[{ tgOn: 'on', tgDrops: 'drops', tgWatch: 'watch' }[k]] = v; save(); render();
@@ -951,6 +1037,7 @@ header .search input::placeholder{color:#5f6368;opacity:1}
     store._cache = store._cache || {};
     switch (a) {
       case 'close': api.hide(); break;
+      case 'update': void reloadBuild(); break;
       case 'theme': store.theme = app.classList.contains('dark') ? 'light' : 'dark'; save(); render(); break;
       case 'side': sideOpen = !sideOpen; render(); break;
       case 'panel': S.panel = !S.panel; render(); break;
@@ -958,11 +1045,16 @@ header .search input::placeholder{color:#5f6368;opacity:1}
       case 'grp': store.groups = store.groups.includes(id) ? store.groups.filter(x => x !== id) : store.groups.concat(id); save(); render(); break;
       case 'all': store.groups = GROUPS.map(g => g.id); save(); render(); break;
       case 'none': store.groups = []; save(); render(); break;
-      case 'deep': store.groups = GROUPS.map(g => g.id); store.depth = 5; save(); S.pick = false; render(); scan(); break;
+      case 'deep': store.scanMode = 'deep'; store.groups = GROUPS.map(g => g.id); store.depth = 5; save(); S.pick = false; render(); scan(); break;
       case 'selftest': S.selftest = runSelfTest(); render(); break;
       case 'stclose': S.selftest = null; render(); break;
       case 'scan': openPicker(); break;
-      case 'pstart': if (!store.groups.length) { toast('Pick at least one category'); break; } S.pick = false; render(); scan(); break;
+      case 'pstart':
+        if (store.scanMode !== 'top' && !store.groups.length) { toast('Pick at least one category'); break; }
+        if (store.scanMode === 'top') S.q = S.kw.trim();
+        S.pick = false; render(); scan(); break;
+      case 'mode': store.scanMode = el.dataset.v === 'deep' ? 'deep' : 'top'; save(); render(); break;
+      case 'debug': copy(debugReport(), 'Debug report copied'); break;
       case 'pclose': S.pick = false; render(); break;
       case 'stop': S.ctl.stop = true; toast('Stopping…'); break;
       case 'autoscroll': if (typeof autoScroll === 'function') autoScroll(); break;
@@ -995,6 +1087,7 @@ header .search input::placeholder{color:#5f6368;opacity:1}
     }
   });
   document.addEventListener('keydown', e => {
+    if (retired) return;
     if (host.style.display === 'none') return;
     const typing = root.activeElement && /INPUT|SELECT/.test(root.activeElement.tagName);
     if (e.key === 'Escape' && (S.pick || S.tgm || S.selftest)) { S.pick = false; S.tgm = false; S.selftest = null; render(); }
@@ -1040,12 +1133,58 @@ header .search input::placeholder{color:#5f6368;opacity:1}
     const n = S.products.size ? filtered().length : 0;
     fabRoot.querySelector('.n').textContent = n ? String(n) : '';
   }
+  let updateVersion = '', checkingUpdate = false, reloadingBuild = false;
+  async function releaseFile(path) {
+    const response = await fetch(RELEASE_URL + path + '?t=' + Date.now(), { cache: 'no-store' });
+    if (!response.ok) throw new Error('Release unavailable');
+    return response;
+  }
+  async function checkForUpdate() {
+    if (checkingUpdate) return;
+    checkingUpdate = true;
+    try {
+      const { version } = await (await releaseFile('version.json')).json();
+      const newer = isNewerVersion(version, BUILD.version) ? version : '';
+      if (!retired && newer !== updateVersion) {
+        updateVersion = newer;
+        if (host.style.display !== 'none') render();
+      }
+    } catch (e) { /* offline or blocked by the page */ }
+    finally { checkingUpdate = false; }
+  }
+  async function reloadBuild() {
+    if (reloadingBuild || !updateVersion) return;
+    reloadingBuild = true;
+    try {
+      const code = await (await releaseFile('dist/deals.js')).text();
+      if (retired) return;
+      const incoming = code.match(/^\/\*! JioMart Deals release: (\d+\.\d+\.\d+) \*\//)?.[1];
+      if (!isNewerVersion(incoming, BUILD.version)) throw new Error('Release is not yet available');
+      if (typeof GM_xmlhttpRequest === 'function') {
+        new Function('window', 'GM_xmlhttpRequest', 'unsafeWindow', code)(window, GM_xmlhttpRequest, W);
+      } else {
+        (0, eval)(code);
+      }
+      if (!isNewerVersion(window.__JMQ__?.build?.version, BUILD.version)) throw new Error('Release did not start');
+    } catch (e) { if (!retired || !window.__JMQ__) location.reload(); }
+    finally { reloadingBuild = false; }
+  }
   const api = {
-    show() { fab.style.display = 'none'; host.style.display = 'block'; if (!OFFSITE && !S.scanning && !S.products.size && typeof captureUI !== 'function') setTimeout(openPicker, 300); prevOverflow = document.documentElement.style.overflow; document.documentElement.style.overflow = 'hidden'; render(); },
+    build: BUILD,
+    destroy() {
+      retired = true;
+      try { if (S.scanning && S.ctl) { S.ctl.stop = true; if (S.ctl.abort) S.ctl.abort(); } } catch (e) { /* scan already over */ }
+      clearTimeout(rq); clearTimeout(tt);
+      if (typeof smartTimer !== 'undefined') clearInterval(smartTimer);
+      if (host.style.display !== 'none') document.documentElement.style.overflow = prevOverflow;
+      host.remove(); fab.remove(); delete window.__JMQ__;
+    },
+    show() { void checkForUpdate(); fab.style.display = 'none'; host.style.display = 'block'; if (!OFFSITE && !S.scanning && !S.products.size && typeof captureUI !== 'function') setTimeout(openPicker, 300); prevOverflow = document.documentElement.style.overflow; document.documentElement.style.overflow = 'hidden'; render(); },
     hide() { host.style.display = 'none'; document.documentElement.style.overflow = prevOverflow; updateFab(); placeFab(); fab.style.display = 'block'; },
     toggle() { host.style.display === 'none' ? api.show() : api.hide(); }
   };
   window.__JMQ__ = api;
+  console.log('[JioMart Deals] v' + BUILD.version);
   document.body.appendChild(host);
   document.body.appendChild(fab);
   api.show();
