@@ -30,6 +30,7 @@ The v2 port fixed the fetch layer; v2.1 goes further than the baseline in ways t
 - Unit price (per kg, litre or piece) with a value sort
 - One-tap presets: under ₹99, 50% off, save ₹100+, price drops, lowest ever, best value
 - A setup checklist on first open
+- Product search: type a product or brand and press Enter to search JioMart itself, at any discount. Commas separate products (`atta, rice`)
 - Filters: search, category, brand, maximum price, minimum discount, stock, saved items
 - Shopping list with quantities, total and total savings
 - CSV export and copy-to-share text
