@@ -1,0 +1,14 @@
+# Temporary diagnostic, only on the claude/feed-probe branch.
+name: Feed probe
+on:
+  push:
+    branches: [claude/feed-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: node probe.js
