@@ -34,7 +34,7 @@ from datetime import datetime, timezone, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from fetcher import Fetcher
+from fetcher import Fetcher, StoreBlocked
 from differ import analyze_deals
 from notifier import format_deals, send_message
 from database import init_db, is_slot_executed, record_slot_execution
@@ -97,6 +97,7 @@ def scan_once(pincodes, min_discount, limit, dry_run=False, categories=None,
     init_db()
     all_products, total_sent = [], 0
     fetched_total, send_failed = 0, 0
+    seen_total, last_error = 0, ""
     for pin in pincodes:
         fetcher = Fetcher(pin)
         pin_products, seen = [], set()
@@ -104,10 +105,14 @@ def scan_once(pincodes, min_discount, limit, dry_run=False, categories=None,
             try:
                 res = fetcher.fetch_category(cat, limit=limit, min_discount=min_discount,
                                              max_pages=max_pages)
+            except StoreBlocked:
+                raise  # every other category would be refused too
             except Exception as exc:
+                last_error = str(exc)
                 print(f"[{pin}][{cat}] fetch failed: {exc}")
                 continue
             fetched_total += len(res["products"])
+            seen_total += res["seen"]
             for p in res["products"]:
                 if p["uid"] not in seen:
                     seen.add(p["uid"])
@@ -142,6 +147,9 @@ def scan_once(pincodes, min_discount, limit, dry_run=False, categories=None,
             print(f"[{pin}] Telegram send failed: {exc}")
             send_failed += 1
     if json_mode:
+        # Never publish an empty list as if the scan had worked.
+        if not seen_total:
+            raise RuntimeError("no products received from JioMart" + (f": {last_error}" if last_error else ""))
         # One JSON object, single line, printed LAST so the workflow can
         # extract it with `tail -n 1` (per-category log lines stay on stdout).
         # Multi-pincode runs dedupe by uid, keeping the lowest price.
@@ -239,11 +247,14 @@ def main():
         while True:
             slot = ist_now().strftime("%Y-%m-%d-%H")
             if not is_slot_executed(slot):
-                n = scan_once(pincodes, args.min_discount, args.limit,
-                              dry_run=args.dry_run, categories=args.category,
-                              max_pages=args.max_pages, export_fmt=args.export,
-                              export_dir=args.export_dir)
-                record_slot_execution(slot, deals_sent=n)
+                try:
+                    n = scan_once(pincodes, args.min_discount, args.limit,
+                                  dry_run=args.dry_run, categories=args.category,
+                                  max_pages=args.max_pages, export_fmt=args.export,
+                                  export_dir=args.export_dir)
+                    record_slot_execution(slot, deals_sent=n)
+                except StoreBlocked as exc:  # log it and try the next slot
+                    print(f"scan failed: {exc}")
             time.sleep(args.interval_minutes * 60)
     else:
         # --once: fail loudly (non-zero exit) when nothing was fetched or

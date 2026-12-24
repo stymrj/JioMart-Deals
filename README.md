@@ -115,6 +115,19 @@ Notes:
 2. Test it first: **Actions → Telegram deal alerts → Run workflow**, tick **dry_run**, and read the log — it prints the messages it would have sent and sends nothing. A run that fetches zero products, or whose Telegram send fails, exits non-zero so a broken run never looks green.
 3. The bot's SQLite history (`bot-v2/jiomart_bot.db`) is cached between runs, so dedupe and the 7-day cooldown survive from one run to the next. Never commit the `.db` file — it is gitignored.
 
+## Daily deals feed
+
+`.github/workflows/deals-feed.yml` publishes the day's 20 biggest discounts to the `feed` branch (`deals.json`) at 08:30 IST. The Telegram subscription bot reads it.
+
+**JioMart refuses GitHub's servers** (every request gets HTTP 403), so on GitHub's own machines this job fails with "JioMart feed not published" and leaves the last list in place. Run it from your home internet connection instead:
+
+1. Check that your connection works: `pip install -r bot-v2/requirements.txt && python bot-v2/bot.py --once --json`. The last line should list deals. If it reports a refusal here too, a home runner will not help.
+2. In this repo open **Settings → Actions → Runners → New self-hosted runner**, choose your system, and run the commands it shows. Windows also needs [Git for Windows](https://git-scm.com/download/win).
+3. In **Settings → Secrets and variables → Actions → Variables** add `FEED_RUNNER` = `self-hosted`.
+4. **Actions → Publish daily deals feed → Run workflow.**
+
+The computer has to be on, with the runner started, for the job to run; GitHub keeps a waiting job for up to 24 hours. This repo is public, so also set **Settings → Actions → General → Approval for running fork pull request workflows** to **Require approval for all external contributors**, and never approve one you have not read: it would run on your computer.
+
 ## How it gets data
 
 Uses JioMart's product API (the same one the site calls) with the delivery pincode JioMart saved for you, sorted by discount, 50 products per page on the Vertex endpoint (40 on the catalogue fallback). The pincode is resolved to coordinates and serving stores first, so results match your delivery address.

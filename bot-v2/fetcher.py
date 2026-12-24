@@ -31,6 +31,23 @@ UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
 DEFAULT_PINCODE = os.environ.get("JIOMART_PINCODE", "560045")
 
 
+class StoreBlocked(RuntimeError):
+    """JioMart refused this machine outright; more requests cannot help."""
+
+
+def _check(status, body):
+    """Raise with the reason when an answer is not product data."""
+    if status in (401, 403):
+        raise StoreBlocked(f"JioMart refused the request (HTTP {status}). It blocks cloud servers "
+                           "such as GitHub's; run the scan from a home connection (see README).")
+    if status == 0:
+        raise RuntimeError(f"could not reach JioMart: {str(body)[:200]}")
+    if status != 200:
+        raise RuntimeError(f"JioMart answered HTTP {status}")
+    if not isinstance(body, dict):
+        raise RuntimeError("JioMart sent a page instead of data")
+
+
 def _headers(extra=None):
     h = {"accept": "application/json, text/plain, */*", "User-Agent": UA,
          "x-currency-code": "INR"}
@@ -60,6 +77,8 @@ def resolve_location(pincode):
     """Pincode -> lat/lon/city/state via the logistics pincode endpoint."""
     url = f"{BASE}/api/service/application/logistics/v1.0/pincode/{pincode}"
     status, body = _get(url, timeout=6)
+    if status in (401, 403):
+        _check(status, body)
     loc = {"pincode": pincode, "latitude": "", "longitude": "",
            "city": "", "state": "", "country": "INDIA"}
     if status == 200 and isinstance(body, dict) and body.get("data"):
@@ -229,20 +248,25 @@ class Fetcher:
             parts.append("journey:quickcommerce")
             parts.append("store_ids:" + "||".join(store_ids[:10]))
         parts.append("l1_category:" + category)
-        out, page, total = [], 1, 0
+        out, page, total, seen = [], 1, 0, 0
         while page <= max_pages and len(out) < limit:
             params = {"f": ":::".join(parts), "page_size": "50",
                       "sort_on": "discount_dsc", "page_no": str(page),
                       "page_type": "number"}
             url = f"{BASE}/ext/vertex/application/api/v1.0/products?{urllib.parse.urlencode(params)}"
             status, body = _get(url, headers=self._headers(), timeout=10)
-            if status != 200 or not isinstance(body, dict):
-                break
+            try:
+                _check(status, body)
+            except RuntimeError:
+                if page == 1:
+                    raise
+                break  # keep the pages already read
             pg = body.get("page") or {}
             total = pg.get("item_total", total)
             items = body.get("items") or []
             if not items:
                 break
+            seen += len(items)
             for raw in items:
                 p = parse_product(raw)
                 if not p:
@@ -263,7 +287,7 @@ class Fetcher:
                 break
             page += 1
             time.sleep(random.uniform(0.5, 1.1))  # polite gap between pages
-        return {"total_available": total, "products": out}
+        return {"total_available": total, "products": out, "seen": seen}
 
     def close(self):
         gc.collect()

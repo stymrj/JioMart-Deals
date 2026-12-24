@@ -22,14 +22,21 @@ concurrency:
   group: deals-feed
   cancel-in-progress: false
 
+defaults:
+  run:
+    shell: bash   # also on a Windows runner
+
 jobs:
   feed:
     # Same gate as telegram-bot.yml: set the repository variable
     # BOT_ENABLED to "true" to let scheduled runs start.
     if: github.event_name == 'workflow_dispatch' || vars.BOT_ENABLED == 'true'
-    runs-on: ubuntu-latest
+    # FEED_RUNNER = "self-hosted" runs this job on your own computer. The store
+    # refuses GitHub's servers, see README → Daily deals feed.
+    runs-on: ${{ vars.FEED_RUNNER || vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     env:
+      PYTHONUTF8: '1'   # product names, on a Windows runner
       JIOMART_BEARER: ${{ secrets.JIOMART_BEARER }}
       JIOMART_PINCODE: ${{ vars.JIOMART_PINCODE || '560045' }}
       JIOMART_PINCODES: ${{ vars.JIOMART_PINCODES }}
@@ -48,7 +55,16 @@ jobs:
         run: pip install -r bot-v2/requirements.txt
 
       - name: Scan and emit feed JSON
-        run: python bot-v2/bot.py --once --json | tail -n 1 > deals.json
+        # The scan's last output line is the JSON. A failed scan stops here, so the
+        # last good list stays published and the reason shows on the run page.
+        run: |
+          if ! python bot-v2/bot.py --once --json > scan.log 2> scan.err; then
+            cat scan.log scan.err
+            echo "::error title=JioMart feed not published::$(grep . scan.err | tail -n 1)"
+            exit 1
+          fi
+          cat scan.log scan.err
+          tail -n 1 scan.log > deals.json
 
       - name: Validate deals.json
         run: python -m json.tool deals.json > /dev/null

@@ -4,3 +4,5 @@ node_modules/
 bot-v2/*.db
 bot-v2/__pycache__/
 bot-v2/data/
+scan.log
+scan.err
