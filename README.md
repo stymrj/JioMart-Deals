@@ -11,7 +11,7 @@ Scans the JioMart categories you pick, sorted by discount, and shows the biggest
 The v2 port fixed the fetch layer; v2.1 goes further than the baseline in ways the other store tools do not have yet:
 
 - **It tells you why 0 results happened.** A scan that finds nothing now names the cause — no pincode set, signed out, rate-limited (HTTP 429), JioMart server error, an empty category, products that came back unreadable, or deals that exist but are all filtered out by your minimum discount — with what to do about each. The baseline only showed an empty grid.
-- **Built-in self-test.** A **Self-test** button in the menu runs the real parser on bundled samples (max-only, min-only and flat prices; inflated-MRP and no-price rejects; a 96%-off clearance item; a no-MRP item with an explicit 90% discount; unit-price parsing) with no network, so you can check the tool itself before spending a scan.
+- **Built-in self-test.** A **Self-test** button in Tools runs the real parser on bundled samples (max-only, min-only and flat prices; inflated-MRP and no-price rejects; a 96%-off clearance item; a no-MRP item with an explicit 90% discount; unit-price parsing) with no network, so you can check the tool itself before spending a scan.
 - **Retries with exponential backoff.** A 429 or 5xx no longer kills the scan: each page retries up to 4 times (0.7s, 1.4s, 2.8s, 5.6s + jitter).
 - **Deeper scans, with progress.** Default depth is 3 pages per category (up from 2), up to 6 pages, plus a one-tap **Deep scan** (all 20 categories, 5 pages each, scanned in parallel) with a live per-page progress readout. Results are de-duplicated across pages and categories, keeping the best discount per product.
 - **Cross-category best-value row.** Beside the biggest-%-off grid, a "Best value per kg / litre" row ranks the cheapest unit price across every category scanned — a cheap staple no longer loses to a high-%-off snack.
@@ -50,7 +50,7 @@ The v2 port fixed the fetch layer; v2.1 goes further than the baseline in ways t
 
 ## Self-test (no network needed)
 
-Open Hunter, press **Self-test** in the menu. It runs the real parser on bundled samples — max-only, min-only and flat-number prices, an inflated-MRP reject, a no-price reject, a 96%-off clearance item, a no-MRP item with an explicit 90% discount, and unit-price parsing — and shows 8 of 8 checks passed when the tool is healthy. If a check fails after a JioMart site change, that is the first sign the parser needs an update, before you waste a scan.
+Open Hunter, press **Self-test** in Tools. It runs the real parser on bundled samples — max-only, min-only and flat-number prices, an inflated-MRP reject, a no-price reject, a 96%-off clearance item, a no-MRP item with an explicit 90% discount, and unit-price parsing — and shows 8 of 8 checks passed when the tool is healthy. If a check fails after a JioMart site change, that is the first sign the parser needs an update, before you waste a scan.
 
 ## Install
 

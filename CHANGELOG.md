@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.5.0 — 2026-12-25
+- The sidebar is gone, so deals use the full width. Filters sit in one row above the deals. Export, self-test and scan details open in a pop-up from the new Tools button.
+- A filter list you have open no longer closes while a scan is running.
+
 ## v2.4.0 — 2026-12-24
 - Fixed: typing a product in the search box now searches JioMart for it. Press Enter or the new Search button. Before, the box only filtered products a scan had already loaded, so it found nothing on a fresh panel.
 - Search results show every discount. The minimum-discount filter comes back when you change it or run a normal scan. If JioMart's search returns nothing, Hunter checks every category for the words instead.

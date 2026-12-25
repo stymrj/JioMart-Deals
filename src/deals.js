@@ -4,7 +4,7 @@
  */
 (function () {
   'use strict';
-  const BUILD = { version: '2.4.0' };
+  const BUILD = { version: '2.5.0' };
   const RELEASE_URL = 'https://satyamraj.in/JioMart-Deals/';
   function isNewerVersion(candidate, current) {
     const valid = /^\d+\.\d+\.\d+$/;
@@ -94,7 +94,7 @@
     if (d.serverErr) return { title: 'JioMart had a server error', hint: 'The product API answered 5xx. Nothing wrong on your side — try again in a few minutes.' };
     if (d.fetched && d.parsed === 0) return { title: 'Products came back unreadable', hint: 'JioMart returned ' + d.fetched + ' products but none could be read — the API format may have changed. Check for a newer release.' };
     if (!d.fetched) return { title: 'These categories returned nothing', hint: 'The API answered but with zero products for the categories picked. Try other categories, or a different delivery pincode.' };
-    return { title: 'Deals found, but none pass your filters', hint: 'Products were fetched, yet none clear the minimum discount (' + (minDisc || 30) + '%) and other filters. Lower the minimum discount in the menu and scan again.' };
+    return { title: 'Deals found, but none pass your filters', hint: 'Products were fetched, yet none clear the minimum discount (' + (minDisc || 30) + '%) and other filters. Lower the minimum discount and scan again.' };
   }
   // v2: resolved delivery context, cached for one scan. The Vertex product
   // endpoint routes by store/polygon, so resolving once per scan (not per
@@ -766,6 +766,19 @@ header{background:var(--hbg);color:var(--htx);border-bottom:0;box-shadow:0 2px 8
 .card{border-radius:12px;box-shadow:none}.card:hover{transform:none;box-shadow:none;border-color:var(--pr)}.btn,.sb{border-radius:24px}
 header .search input::placeholder{color:#5f6368;opacity:1}
 .app.dark .dc{color:#0b0f14}
+/* Tools: a pop-up, never a sidebar */
+.app.dark{color-scheme:dark}
+aside{position:absolute;z-index:6;inset:auto;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,calc(100% - 24px));max-height:calc(100% - 32px);padding:18px 20px 24px;gap:16px;border:0;border-radius:20px;box-shadow:0 24px 70px rgba(0,0,0,.3);transition:none;visibility:hidden;scrollbar-width:thin;scrollbar-color:var(--bd) transparent}
+aside.open{transform:translate(-50%,-50%);visibility:visible;box-shadow:0 24px 70px rgba(0,0,0,.3)}
+aside>*{flex:none}.scrim.side{display:block;z-index:5}
+aside>.toolhead,aside>.sidehead{position:sticky;top:-18px;z-index:1;margin:-18px -20px 0;padding:16px 20px 8px;background:var(--sf)}
+.toolhead{display:flex;align-items:center;justify-content:space-between;gap:12px}.toolhead h3{font-size:18px}
+@media(max-width:900px){aside,aside.open{left:0;top:auto;bottom:0;transform:none;width:100%;max-height:88%;border-radius:20px 20px 0 0;padding-bottom:calc(24px + env(safe-area-inset-bottom))}}
+/* Filters above the deals */
+.fbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 18px}.fbar select{width:auto;max-width:210px;height:38px}
+.fchip{display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 14px;border:1px solid var(--bd);border-radius:99px;background:var(--sf);font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer;position:relative}
+.fchip input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}.fchip:hover{border-color:var(--tx)}.fchip.on{border-color:var(--pr);background:var(--sel);color:var(--tx)}.fchip:focus-within{outline:2px solid var(--pr);outline-offset:2px}
+@media(max-width:900px){.fbar{flex-wrap:nowrap;overflow-x:auto;margin:0 -12px 14px;padding:3px 12px;scrollbar-width:none}.fbar::-webkit-scrollbar{display:none}.fbar>*{flex:none}}
 `;
   root.innerHTML = '<style>' + CSS + '</style><div class="app" id="app"></div>';
   const app = root.getElementById('app');
@@ -829,15 +842,10 @@ header .search input::placeholder{color:#5f6368;opacity:1}
  <div class="pf"><button class="btn ghost" data-act="tgtest">${ic('send', 16)}Send test</button><button class="btn" data-act="tgclose">Done</button></div></div>`;
   }
   function sidebar() {
-    return `<aside class="${sideOpen ? 'open' : ''}">
- <div class="mob" style="gap:8px;flex-wrap:wrap"><button class="chip" data-act="theme">${ic('moon', 14)}Theme</button><button class="chip" data-act="tgopen">${ic('send', 14)}Telegram ${store.tg.on && tgReady() ? 'on' : 'off'}</button><button class="chip" data-act="side">${ic('x', 14)}Close menu</button></div>
+    return `<aside class="${sideOpen ? 'open' : ''}" role="dialog" aria-label="Tools and settings">
+ <div class="toolhead"><h3>Tools</h3><button class="ib soft" data-act="side" aria-label="Close tools">${ic('x', 18)}</button></div>
+ <div class="mob" style="gap:8px;flex-wrap:wrap"><button class="chip" data-act="theme">${ic('moon', 14)}Theme</button><button class="chip" data-act="tgopen">${ic('send', 14)}Telegram ${store.tg.on && tgReady() ? 'on' : 'off'}</button></div>
  ${typeof captureUI === 'function' && !OFFSITE ? captureUI() : scanUI()}
- <div><h4>${ic('sliders', 15)}Filters</h4>
-  <label class="row"><span>Min discount</span><b>${minDiscNow()}%</b></label><input type="range" min="0" max="90" step="5" value="${minDiscNow()}" data-in="minDisc">
-  <label class="row" style="margin-top:14px"><span>Max price</span><b>${store.maxPrice ? $inr(store.maxPrice) : 'Any'}</b></label><input type="range" min="0" max="2000" step="50" value="${store.maxPrice}" data-in="maxPrice">
-  <label class="sw" style="margin-top:16px"><input type="checkbox" data-in="stockOnly" ${store.stockOnly ? 'checked' : ''}> In stock only</label>
-  <label class="sw" style="margin-top:10px"><input type="checkbox" data-in="favOnly" ${S.favOnly ? 'checked' : ''}> Saved only</label>
-  <label class="sw" style="margin-top:10px"><input type="checkbox" data-in="newOnly" ${S.newOnly ? 'checked' : ''}> New or price dropped</label></div>
  ${scanDetailsUI()}
  <div><h4>${ic('download', 15)}Export</h4><div class="chips"><button class="chip" data-act="csv">${ic('download', 14)}CSV</button><button class="chip" data-act="copyall">${ic('copy', 14)}Copy top 20</button><button class="chip" data-act="debug">${ic('copy', 14)}Debug report</button><button class="chip" data-act="unhide">${ic('eyeoff', 14)}Unhide (${store.hidden.length})</button></div>
   <p class="note" style="margin-top:14px"><kbd>/</kbd> search &nbsp;<kbd>S</kbd> scan &nbsp;<kbd>Esc</kbd> close</p></div>
@@ -918,6 +926,14 @@ header .search input::placeholder{color:#5f6368;opacity:1}
       : P.noLocation && P.noLocation() && P.noLocMsg ? P.noLocMsg : error ? 'Reason: ' + error : 'Check the spelling, or try a shorter word.';
     return `<div class="empty" role="status"><span class="ei">${ic('search', 26)}</span><b>Nothing found for “${esc(S.searchTerm)}”</b><span>${esc(why)}</span><div style="margin-top:12px">${searchButton(S.searchTerm)}</div></div>`;
   }
+  // The filters: one row above the deals.
+  function filterFields() {
+    const opts = (values, now, label) => [...new Set([...values, now])].sort((a, b) => a - b).map(v => `<option value="${v}" ${v === now ? 'selected' : ''}>${label(v)}</option>`).join('');
+    const tick = (key, label, on) => `<label class="fchip ${on ? 'on' : ''}"><input type="checkbox" data-in="${key}" ${on ? 'checked' : ''}>${on ? ic('check', 13) : ''}${label}</label>`;
+    return `<select data-in="minDisc" aria-label="Minimum discount">${opts([0, 10, 20, 30, 40, 50, 60, 70, 80, 90], minDiscNow(), v => v ? v + '% off or more' : 'Any discount')}</select>
+  <select data-in="maxPrice" aria-label="Maximum price">${opts([0, 50, 100, 200, 500, 1000, 2000], store.maxPrice, v => v ? 'Up to ' + $inr(v) : 'Any price')}</select>
+  ${tick('stockOnly', 'In stock', store.stockOnly)}${tick('newOnly', 'New or price dropped', S.newOnly)}${tick('favOnly', 'Saved only', S.favOnly)}`;
+  }
   function mainView() {
     if (OFFSITE) return `<main id="main">${offsiteCard()}</main>`;
     if (searchActive() && !S.products.size && !S.scanning) return `<main id="main">${searchEmpty()}</main>`;
@@ -925,21 +941,20 @@ header .search input::placeholder{color:#5f6368;opacity:1}
     const list = filtered();
     const tabs = [['best', 'Best deals'], ['all', 'All deals'], ['saved', 'Saved' + (store.favs.length ? ' · ' + store.favs.length : '')]];
     const head = `<div class="tabs">${tabs.map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-act="tab" data-v="${k}">${l}</button>`).join('')}${S.scanning ? `<span class="live">${ic('scan', 14)}Scanning ${S.done}/${S.total} · ${S.pagesDone}/${S.pagesTotal} pages</span>` : ''}</div>`;
-    let body;
+    let body, tools = '';
     if (S.tab === 'best') {
-      body = bestView(list) || `<div class="empty"><span class="ei">${ic(S.scanning ? 'scan' : 'tag', 26)}</span><b>${S.scanning ? 'Finding the best deals…' : 'No deals at this discount'}</b>${S.scanning ? 'They appear here as each category comes in.' : 'Lower the minimum discount in the menu.'}</div>`;
+      body = bestView(list) || `<div class="empty"><span class="ei">${ic(S.scanning ? 'scan' : 'tag', 26)}</span><b>${S.scanning ? 'Finding the best deals…' : 'No deals at this discount'}</b>${S.scanning ? 'They appear here as each category comes in.' : 'Pick a lower discount above.'}</div>`;
     } else {
       const cats = [...new Set([...S.products.values()].map(p => p.cat.split(' › ')[0]))];
       const fav = new Set(store.favs);
-      const tools = S.tab === 'all' ? `<div class="tools">
+      tools = S.tab === 'all' ? `
   <select data-in="cat"><option value="">All categories</option>${cats.map(c => `<option ${S.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
-  <select data-in="sort">${Object.entries(SORTS).map(([k, v]) => `<option value="${k}" ${store.sort === k ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>
- </div>` : '';
-      body = tools + (list.length ? `<div class="grid ${store.view}">${list.slice(0, S.shown).map(p => card(p, fav.has(p.id), store.list)).join('')}</div>
+  <select data-in="sort">${Object.entries(SORTS).map(([k, v]) => `<option value="${k}" ${store.sort === k ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>` : '';
+      body = (list.length ? `<div class="grid ${store.view}">${list.slice(0, S.shown).map(p => card(p, fav.has(p.id), store.list)).join('')}</div>
    ${list.length > S.shown ? `<div style="text-align:center;margin-top:24px"><button class="btn ghost" data-act="more">Show more (${list.length - S.shown} left)</button></div>` : ''}`
         : `<div class="empty"><span class="ei">${ic(S.tab === 'saved' ? 'heart' : 'tag', 26)}</span><b>${S.tab === 'saved' ? 'Nothing saved yet' : 'Nothing matches'}</b>${S.tab === 'saved' ? 'Tap the heart on any deal to keep an eye on it.' : 'Try another category or a lower minimum discount.'}</div>`);
     }
-    return `<main id="main">${head}${searchNote(list.length)}${body}</main>`;
+    return `<main id="main">${head}<div class="fbar">${filterFields()}${tools}</div>${searchNote(list.length)}${body}</main>`;
   }
   function drawer() {
     const items = Object.entries(store.list).map(([id, q]) => [S.products.get(id) || store._cache && store._cache[id], q]).filter(x => x[0]);
@@ -958,10 +973,11 @@ header .search input::placeholder{color:#5f6368;opacity:1}
     const pct = S.total ? Math.round(S.done / S.total * 100) : 0;
     const capture = typeof captureUI === 'function' && !OFFSITE;
     app.className = 'app' + (dark ? ' dark' : '');
-    app.innerHTML = `<header><button class="ib menu-btn" data-act="side" title="Menu">${ic('menu')}</button>
+    app.innerHTML = `<header>
  <div class="logo"><span class="mk">${ic('arrowdown', 20)}</span><div><b>JioMart Deals</b><span class="build-badge">v${BUILD.version}</span><small><i class="plat">${esc(PLATFORM)}</i>${OFFSITE ? '<span class="flag">Not on store</span>' : ''}</small></div></div>
  <form class="search" role="search">${ic('search', 17)}<input data-in="q" type="text" enterkeyhint="search" autocomplete="off" aria-label="Search ${esc(PLATFORM)}" placeholder="Search ${esc(PLATFORM)} for a product or brand" value="${esc(S.q)}">${OFFSITE || S.scanning ? '' : '<button type="submit" class="go">Search</button>'}</form><span class="sp"></span>
  ${capture ? '' : S.scanning ? `<button class="sb stop" data-act="stop">${ic('stop', 16)}<span class="lb">Stop</span></button>` : `<button class="sb" data-act="scan">${ic('scan', 16)}<span class="lb">Scan</span></button>`}
+ <button class="hb" data-act="side" aria-label="Tools and settings" aria-expanded="${sideOpen}">${ic('sliders', 16)}<span class="lb">Tools</span></button>
  <button class="hb tgb" data-act="tgopen" title="Telegram alerts">${ic('send', 16)}<span class="lb">Telegram</span><span class="dot ${store.tg.on && tgReady() ? 'on' : ''}"></span></button>
  <button class="ib" data-act="theme" title="${dark ? 'Light' : 'Dark'} mode">${ic(dark ? 'sun' : 'moon')}</button>
  <button class="hb" data-act="panel" title="Shopping list">${ic('bag')}<span class="lb">List</span>${count ? `<span class="n">${count}</span>` : ''}</button>
@@ -971,9 +987,13 @@ header .search input::placeholder{color:#5f6368;opacity:1}
     const m = root.getElementById('main'); if (m) m.scrollTop = keepScroll;
     const a = root.querySelector('aside'); if (a) a.scrollTop = sideScroll;
     if (focused === 'q') { const i = root.querySelector('[data-in=q]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+    else if (focused) root.querySelector('.fbar [data-in="' + focused + '"]')?.focus({ preventScroll: true });
   }
   let rq = 0;
-  const scheduleRender = () => { if (rq) return; rq = setTimeout(() => { rq = 0; render(); }, 250); };
+  let choosing = 0; // a filter list is open until this time: do not redraw under it
+  const scheduleRender = () => { if (rq) return; rq = setTimeout(() => { rq = 0; if (Date.now() < choosing) scheduleRender(); else render(); }, 250); };
+  root.addEventListener('pointerdown', e => { choosing = e.target.closest && e.target.closest('.fbar select') ? Date.now() + 10000 : 0; });
+  root.addEventListener('input', () => { choosing = 0; }, true);
   let tt;
   function toast(msg) {
     const t = root.getElementById('toast'); if (!t) return;
@@ -1148,8 +1168,8 @@ header .search input::placeholder{color:#5f6368;opacity:1}
       case 'close': api.hide(); break;
       case 'update': void reloadBuild(); break;
       case 'theme': store.theme = app.classList.contains('dark') ? 'light' : 'dark'; save(); render(); break;
-      case 'side': sideOpen = !sideOpen; render(); break;
-      case 'panel': S.panel = !S.panel; render(); break;
+      case 'side': sideOpen = !sideOpen; render(); root.querySelector(sideOpen ? 'aside [data-act=side]' : 'header [data-act=side]')?.focus({ preventScroll: true }); break;
+      case 'panel': sideOpen = false; S.panel = !S.panel; render(); break;
       case 'closepanel': S.panel = false; render(); break;
       case 'grp': store.groups = store.groups.includes(id) ? store.groups.filter(x => x !== id) : store.groups.concat(id); save(); render(); break;
       case 'all': store.groups = GROUPS.map(g => g.id); save(); render(); break;
@@ -1181,7 +1201,7 @@ header .search input::placeholder{color:#5f6368;opacity:1}
       case 'preset': S.preset = S.preset === id ? '' : id; S.shown = 60; render(); break;
       case 'tab': S.tab = el.dataset.v; S.shown = 60; if (S.tab !== 'all') S.cat = ''; render(); { const m = root.getElementById('main'); if (m) m.scrollTop = 0; } break;
       case 'seeall': S.tab = 'all'; S.cat = id; S.shown = 60; render(); { const m = root.getElementById('main'); if (m) m.scrollTop = 0; } break;
-      case 'hide': store.hidden.push(id); save(); render(); toast('Hidden — undo via Data › Unhide'); break;
+      case 'hide': store.hidden.push(id); save(); render(); toast('Hidden — undo via Tools › Unhide'); break;
       case 'unhide': store.hidden = []; save(); render(); break;
       case 'add': store.list[id] = (store.list[id] || 0) + 1; { const p = S.products.get(id); if (p) store._cache[id] = p; } save(); render(); break;
       case 'inc': store.list[id]++; save(); render(); break;
@@ -1202,7 +1222,7 @@ header .search input::placeholder{color:#5f6368;opacity:1}
     if (host.style.display === 'none') return;
     const typing = root.activeElement && /INPUT|SELECT/.test(root.activeElement.tagName);
     if (e.key === 'Escape' && (S.pick || S.tgm || S.selftest)) { S.pick = false; S.tgm = false; S.selftest = null; render(); }
-    else if (e.key === 'Escape') { if (S.panel) { S.panel = false; render(); } else if (typing) root.activeElement.blur(); else api.hide(); }
+    else if (e.key === 'Escape') { if (S.panel || sideOpen) { S.panel = false; sideOpen = false; render(); } else if (typing) root.activeElement.blur(); else api.hide(); }
     else if (!typing && !e.metaKey && !e.ctrlKey) {
       if (e.key === '/') { e.preventDefault(); const i = root.querySelector('[data-in=q]'); i && i.focus(); }
       else if (e.key.toLowerCase() === 's') S.scanning ? (S.ctl.stop = true) : openPicker();
