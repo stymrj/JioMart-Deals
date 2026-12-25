@@ -6,6 +6,7 @@
 - A typed search now ignores the price filter as well as the minimum discount, unless you choose one for it in the scan dialog.
 - The scan dialog keeps its place when you tap an option.
 - The one-tap "all categories, 5 pages" button is gone. Pick Deep scan, Select all and 5 pages instead.
+- The search box is wider, so its hint is no longer cut off.
 
 ## v2.5.0 — 2026-12-25
 - The sidebar is gone, so deals use the full width. Filters sit in one row above the deals. Export, self-test and scan details open in a pop-up from the new Tools button.
