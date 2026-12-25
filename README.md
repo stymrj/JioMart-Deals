@@ -13,7 +13,7 @@ The v2 port fixed the fetch layer; v2.1 goes further than the baseline in ways t
 - **It tells you why 0 results happened.** A scan that finds nothing now names the cause — no pincode set, signed out, rate-limited (HTTP 429), JioMart server error, an empty category, products that came back unreadable, or deals that exist but are all filtered out by your minimum discount — with what to do about each. The baseline only showed an empty grid.
 - **Built-in self-test.** A **Self-test** button in Tools runs the real parser on bundled samples (max-only, min-only and flat prices; inflated-MRP and no-price rejects; a 96%-off clearance item; a no-MRP item with an explicit 90% discount; unit-price parsing) with no network, so you can check the tool itself before spending a scan.
 - **Retries with exponential backoff.** A 429 or 5xx no longer kills the scan: each page retries up to 4 times (0.7s, 1.4s, 2.8s, 5.6s + jitter).
-- **Deeper scans, with progress.** Default depth is 3 pages per category (up from 2), up to 6 pages, plus a one-tap **Deep scan** (all 20 categories, 5 pages each, scanned in parallel) with a live per-page progress readout. Results are de-duplicated across pages and categories, keeping the best discount per product.
+- **Deeper scans, with progress.** Default depth is 3 pages per category (up from 2), up to 6 pages, plus a **Deep scan** of the categories you pick (scanned in parallel) with a live per-page progress readout. Results are de-duplicated across pages and categories, keeping the best discount per product.
 - **Cross-category best-value row.** Beside the biggest-%-off grid, a "Best value per kg / litre" row ranks the cheapest unit price across every category scanned — a cheap staple no longer loses to a high-%-off snack.
 - **Multi-keyword search.** Search `atta, rice` to match either (comma = or); words without a comma must all match. Brand names are searchable too.
 - **Highest discounts actually fetch (2026-11-09).** The old parser dropped anything over 95% off as an "inflated MRP", so genuine 96–99% clearance items never appeared — and items with no marked price parsed at 0% off and vanished under the minimum-discount filter. The guard now only rejects >99% off, and an explicit discount field (or an MRP under a different field name) supplies the discount when no marked price is carried, so the biggest discounts render first in Best deals. Regression test: `fixtures/sample-high-discount.json` + `node test-results-tab.js` (15 of 16 parse; only the 99.5% inflated-MRP item is still rejected).
@@ -30,6 +30,8 @@ The v2 port fixed the fetch layer; v2.1 goes further than the baseline in ways t
 - Unit price (per kg, litre or piece) with a value sort
 - One-tap presets: under ₹99, 50% off, save ₹100+, price drops, lowest ever, best value
 - A setup checklist on first open
+- Auto search: runs everyday searches and your own words by itself, biggest discounts first
+- Scan presets, discount, price and sort for every scan
 - Product search: type a product or brand and press Enter to search JioMart itself, at any discount. Commas separate products (`atta, rice`)
 - Filters: search, category, brand, maximum price, minimum discount, stock, saved items
 - Shopping list with quantities, total and total savings
